@@ -10,14 +10,14 @@ import { getAnalytics } from "firebase/analytics";
 // Your web app's Firebase configuration
 // For Firebase JS SDK v7.20.0 and later, measurementId is optional
 const firebaseConfig = {
-  apiKey: "AIzaSyDtBzTHNPQ5PxKhVb-si89kgr5T_3ppwj8",
-  authDomain: "datn-quizapp.firebaseapp.com",
-  projectId: "datn-quizapp",
-  storageBucket: "datn-quizapp.firebasestorage.app",
-  messagingSenderId: "741975099365",
-  appId: "1:741975099365:web:75a1d1eb4b6d89f0f7110c",
-  measurementId: "G-6Y1VQMBGJ0",
-  databaseURL: "https://datn-quizapp-default-rtdb.firebaseio.com" // ✅ Realtime Database URL (US Central)
+  apiKey: "AIzaSyCeAfwWLoWKKyd55VzgPd_z0YxE3R8MTvY",
+  authDomain: "quizztriviaapp.firebaseapp.com",
+  databaseURL: "https://quizztriviaapp-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "quizztriviaapp",
+  storageBucket: "quizztriviaapp.firebasestorage.app",
+  messagingSenderId: "79078247816",
+  appId: "1:79078247816:web:b876ec15f695f09ab93e3d",
+  measurementId: "G-3FWXK00W9P"
 };
 
 import { getApps, getApp } from "firebase/app";
@@ -64,7 +64,7 @@ export async function initializeFirestoreOffline() {
       console.warn('⚠️ The current browser does not support offline persistence');
     }
   }
-  
+
   firestoreOfflineInitialized = true;
 }
 

@@ -1,2 +1,6 @@
-// Redirect to config folder
-export { default } from './config/postcss.config.js';
+export default {
+    plugins: {
+        tailwindcss: {},
+        autoprefixer: {},
+    },
+}

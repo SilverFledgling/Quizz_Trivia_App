@@ -4,10 +4,9 @@
  */
 
 import React, { useState } from 'react';
-import { 
-  Bot, 
-  Zap, 
-  Loader2, 
+import {
+  Zap,
+  Loader2,
   Brain,
   Sparkles,
   CheckCircle,
@@ -36,7 +35,7 @@ export const SimpleAIGenerator: React.FC<SimpleAIGeneratorProps> = ({
     language: 'vi',
     temperature: 0.7
   });
-  
+
   const [generating, setGenerating] = useState(false);
   const [generatedQuestions, setGeneratedQuestions] = useState<Question[]>([]);
   const [step, setStep] = useState<'config' | 'review'>('config');
@@ -245,11 +244,10 @@ export const SimpleAIGenerator: React.FC<SimpleAIGeneratorProps> = ({
                           {question.answers.map((answer, i) => (
                             <div
                               key={i}
-                              className={`flex items-center gap-2 text-sm p-2 rounded ${
-                                answer.isCorrect
+                              className={`flex items-center gap-2 text-sm p-2 rounded ${answer.isCorrect
                                   ? 'bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-300'
                                   : 'text-gray-600 dark:text-gray-400'
-                              }`}
+                                }`}
                             >
                               {answer.isCorrect && <CheckCircle className="w-4 h-4" />}
                               <span>{answer.text}</span>

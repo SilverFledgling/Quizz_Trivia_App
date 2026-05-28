@@ -70,7 +70,7 @@ const QuestionsStep: React.FC<QuestionsStepProps> = ({
   };
 
   const handleAIQuestionsGenerated = (questions: any[]) => {
-    // Convert simple AI questions to full Question format
+    // Convert simple AI questions to full Question format - PRESERVE EXPLANATION
     const convertedQuestions: Question[] = questions.map((q, index) => ({
       id: `ai_question_${Date.now()}_${index}`,
       text: q.text,
@@ -80,6 +80,7 @@ const QuestionsStep: React.FC<QuestionsStepProps> = ({
         text: a.text,
         isCorrect: a.isCorrect
       })),
+      explanation: q.explanation || '', // AUTO-FILL explanation from AI
       points: 1
     }));
 
@@ -109,12 +110,12 @@ const QuestionsStep: React.FC<QuestionsStepProps> = ({
         </div>
       </div>
       {quiz.questions.length === 0 && <div className="text-gray-500">Chưa có câu hỏi nào.</div>}
-      <DndContext 
+      <DndContext
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragEnd={handleDragEnd}
       >
-        <SortableContext 
+        <SortableContext
           items={quiz.questions.map((_, idx) => idx.toString())}
           strategy={verticalListSortingStrategy}
         >
@@ -140,7 +141,7 @@ const QuestionsStep: React.FC<QuestionsStepProps> = ({
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-6xl w-full max-h-[90vh] overflow-auto">
             <div className="flex justify-between items-center p-6 border-b border-gray-200">
-              <h3 className="text-2xl font-bold text-gray-900">🤖 Gemini AI Generator</h3>
+              <h3 className="text-2xl font-bold text-gray-900">🤖 Verified AI Generator</h3>
               <button
                 onClick={() => setShowGeminiAI(false)}
                 className="text-gray-400 hover:text-gray-600 text-3xl font-bold transition-colors"

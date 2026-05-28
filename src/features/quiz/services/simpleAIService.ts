@@ -1,10 +1,14 @@
 /**
- * Simplified AI Service - Only using Firebase Cloud Functions with Google Generative AI
- * Replaces complex multi-provider aiQuestionService
+ * Simple AI Service - VerifiedAI Integration
+ * 
+ * Thay thế hoàn toàn hệ thống sinh câu hỏi cũ bằng VerifiedAI.
+ * Giữ nguyên interface để UI không cần thay đổi.
  */
 
 import { Question } from '../pages/CreateQuizPage/types';
-import { FirebaseAIService, QuestionGenerationOptions } from './firebaseAIService';
+import { generateVerifiedAIQuestions } from './VerifiedAI';
+import { VerifiedAIQuestion, DifficultyLevel } from './VerifiedAI/types';
+import { getMonitoringDashboard } from './VerifiedAI/guardrails/monitoringDashboard';
 
 export interface SimpleAIConfig {
   numQuestions?: number;
@@ -14,88 +18,127 @@ export interface SimpleAIConfig {
   temperature?: number;
 }
 
-export interface GenerateQuestionsResponse {
+export interface SimpleAIResult {
   questions: Question[];
+  metadata?: {
+    totalGenerated: number;
+    fromCache?: number;
+    fromFallback?: number;
+    averageLatency?: number;
+    estimatedCost?: number;
+  };
   error?: string;
 }
 
 /**
- * Simple AI Service - Just wraps Firebase AI Service
+ * Simple AI Service class - Uses VerifiedAI exclusively
  */
-class SimpleAIService {
-  private static instance: SimpleAIService;
-  
-  static getInstance(): SimpleAIService {
-    if (!SimpleAIService.instance) {
-      SimpleAIService.instance = new SimpleAIService();
-    }
-    return SimpleAIService.instance;
-  }
-
+export class SimpleAIService {
   /**
-   * Generate questions using Firebase Cloud Functions (Google Generative AI)
+   * Generate questions using VerifiedAI Pipeline
    */
-  async generateQuestions(
+  static async generateQuestions(
     content: string,
     config: SimpleAIConfig = {}
-  ): Promise<GenerateQuestionsResponse> {
+  ): Promise<SimpleAIResult> {
+    const startTime = Date.now();
+    const dashboard = getMonitoringDashboard();
+
     try {
-      const options: QuestionGenerationOptions = {
-        content,
-        numQuestions: config.numQuestions || 5,
-        difficulty: config.difficulty || 'medium',
-        language: config.language || 'vi'
-      };
+      // Map config to VerifiedAI config
+      const difficulty: DifficultyLevel = config.difficulty || 'medium';
+      const numQuestions = config.numQuestions || 5;
 
-      const firebaseConfig = {
-        temperature: config.temperature || 0.7,
-        model: 'gemini-2.0-flash-exp'
-      };
+      // Call VerifiedAI Pipeline
+      const result = await generateVerifiedAIQuestions(content, {
+        numQuestions,
+        difficulty,
+        questionTypes: config.questionTypes?.map(t =>
+          t === 'boolean' ? 'boolean' : t === 'short_answer' ? 'short_answer' : 'multiple'
+        ) || ['multiple'],
+      });
 
-      const questions = await FirebaseAIService.generateQuestions(
-        firebaseConfig,
-        options
-      );
+      // Record metrics
+      const latency = Date.now() - startTime;
+      dashboard.recordLatency(latency);
+      dashboard.recordRequest(result.success);
 
-      return {
-        questions,
-        error: undefined
-      };
-    } catch (error) {
-      console.error('Error generating questions:', error);
-      return {
-        questions: [],
-        error: error instanceof Error ? error.message : 'Không thể tạo câu hỏi'
-      };
-    }
-  }
+      if (result.success) {
+        // Convert VerifiedAIQuestion[] to Question[]
+        const questions = this.convertToBaseQuestions(result.questions);
 
-  /**
-   * Test AI availability
-   */
-  async testConnection(): Promise<{ success: boolean; message: string }> {
-    try {
-      const isAvailable = await FirebaseAIService.checkAvailability();
-      
-      if (isAvailable) {
+        // Estimate and record cost
+        const estimatedCost = result.metadata.estimatedCost ||
+          (questions.length * 0.0085); // ~$8.50/1000 questions
+        dashboard.recordCost(estimatedCost, difficulty, questions.length);
+
         return {
-          success: true,
-          message: 'Firebase AI đã sẵn sàng!'
+          questions,
+          metadata: {
+            totalGenerated: result.metadata.totalGenerated,
+            fromCache: result.metadata.fromCache,
+            fromFallback: result.metadata.fromFallback,
+            averageLatency: result.metadata.averageLatency,
+            estimatedCost,
+          },
         };
       } else {
         return {
-          success: false,
-          message: 'Vui lòng đăng nhập để sử dụng AI'
+          questions: [],
+          error: result.errors?.join(', ') || 'Generation failed',
         };
       }
     } catch (error) {
+      // Record error
+      dashboard.recordRequest(false);
+
+      console.error('VerifiedAI Error:', error);
       return {
-        success: false,
-        message: error instanceof Error ? error.message : 'Không thể kết nối AI'
+        questions: [],
+        error: error instanceof Error ? error.message : 'Không thể tạo câu hỏi',
       };
+    }
+  }
+
+  /**
+   * Convert VerifiedAIQuestion to base Question format
+   * Removes VerifiedAI-specific fields for UI compatibility
+   */
+  private static convertToBaseQuestions(verifiedAIQuestions: VerifiedAIQuestion[]): Question[] {
+    return verifiedAIQuestions.map(sq => {
+      // Build explanation with citations
+      let explanation = sq.essenceExplanation || sq.explanation || '';
+      if (sq.dualCitation?.answerCitation) {
+        explanation += `\n\n📖 Nguồn: [Trang ${sq.dualCitation.answerCitation.page || '?'}, Dòng ${sq.dualCitation.answerCitation.line || '?'}]`;
+      }
+
+      return {
+        id: sq.id,
+        text: sq.text,
+        type: sq.type,
+        answers: sq.answers,
+        points: sq.points || 10,
+        difficulty: sq.generationMetadata?.tier || 'medium',
+        explanation: explanation,
+      };
+    });
+  }
+
+  /**
+   * Check if AI service is available
+   */
+  static async checkConnection(): Promise<boolean> {
+    try {
+      const dashboard = getMonitoringDashboard();
+      const snapshot = dashboard.getSnapshot();
+      return snapshot.circuitBreaker.state !== 'OPEN';
+    } catch {
+      return false;
     }
   }
 }
 
-export const simpleAIService = SimpleAIService.getInstance();
-export default simpleAIService;
+// Export singleton instance for backwards compatibility
+export const simpleAIService = SimpleAIService;
+
+export default SimpleAIService;

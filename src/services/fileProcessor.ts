@@ -16,7 +16,7 @@ export class FileProcessor {
 
   async processFile(file: File): Promise<FileProcessingResult> {
     const fileType = this.getFileType(file);
-    
+
     switch (fileType) {
       case 'image':
         return this.processImage(file);
@@ -43,17 +43,17 @@ export class FileProcessor {
     if (mimeType === 'application/pdf' || extension === 'pdf') return 'pdf';
     if (mimeType.includes('word') || ['doc', 'docx'].includes(extension || '')) return 'doc';
     if (mimeType.startsWith('text/') || ['txt', 'md', 'csv'].includes(extension || '')) return 'text';
-    
+
     return 'unknown';
   }
 
   private async processImage(file: File): Promise<FileProcessingResult> {
     try {
-      const model = this.genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
-      
+      const model = this.genAI.getGenerativeModel({ model: "gemini-3-flash-preview" });
+
       // Convert file to base64
       const base64Data = await this.fileToBase64(file);
-      
+
       const prompt = `
 Phân tích hình ảnh này và trích xuất nội dung văn bản. 
 Nếu có biểu đồ, bảng, hoặc thông tin trực quan, hãy mô tả chi tiết.
@@ -90,7 +90,7 @@ Trả về nội dung một cách có cấu trúc và rõ ràng để có thể 
     try {
       // Convert to base64 for AI processing
       const base64Data = await this.fileToBase64(file);
-      const model = this.genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+      const model = this.genAI.getGenerativeModel({ model: "gemini-3-flash-preview" });
 
       const prompt = `
 Đây là file PDF. Hãy trích xuất và phân tích nội dung văn bản từ file này.
@@ -128,7 +128,7 @@ Nếu có bảng, biểu đồ hoặc hình ảnh, hãy mô tả chúng.
     try {
       // For DOC/DOCX files, convert to base64 and let AI process
       const base64Data = await this.fileToBase64(file);
-      const model = this.genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+      const model = this.genAI.getGenerativeModel({ model: "gemini-3-flash-preview" });
 
       const prompt = `
 Đây là file tài liệu Word. Hãy trích xuất và phân tích nội dung văn bản từ file này.

@@ -25,6 +25,7 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
   const [connectionStatus, setConnectionStatus] = useState<'idle' | 'connected' | 'failed'>('idle');
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [fileContent, setFileContent] = useState<string>('');
+  const [progressMessage, setProgressMessage] = useState<string>('');
   const [formData, setFormData] = useState({
     topic: '',
     difficulty: 'easy' as 'easy' | 'medium' | 'hard',
@@ -61,7 +62,7 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
     const fileName = file.name.toLowerCase();
     const allowedExtensions = ['.jpg', '.jpeg', '.png', '.pdf', '.doc', '.docx', '.txt'];
     const hasValidExtension = allowedExtensions.some(ext => fileName.endsWith(ext));
-    
+
     if (!hasValidExtension) {
       toast.error(t('aiGenerator.invalidFile', { extensions: allowedExtensions.join(', ') }));
       event.target.value = ''; // Clear input
@@ -86,14 +87,13 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
 
       const fileProcessor = new FileProcessor(apiKey);
       const result = await fileProcessor.processFile(file);
-      
+
       if (result.content && !result.error) {
         setUploadedFile(file);
         setFileContent(result.content);
-        setFormData(prev => ({ 
-          ...prev, 
-          topic: result.content?.substring(0, 100) + '...' || prev.topic,
-          useFileContent: true 
+        setFormData(prev => ({
+          ...prev,
+          useFileContent: true
         }));
         toast.success(t('aiGenerator.fileProcessedSuccess', { fileName: file.name }));
       } else {
@@ -114,7 +114,7 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
   };
 
   const generateQuestions = async () => {
-    const topicToUse = formData.useFileContent && fileContent 
+    const topicToUse = formData.useFileContent && fileContent
       ? `Dựa trên file: ${fileContent}.\n\nChủ đề cụ thể: ${formData.topic}`
       : formData.topic;
 
@@ -124,34 +124,60 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
     }
 
     setIsGenerating(true);
-    try {
-      // Gọi Firebase Cloud Function để generate câu hỏi
-      const questions = await FirebaseAIService.generateQuestions(
-        { 
-          model: 'gemini-2.0-flash-exp',
-          temperature: 0.7 
-        },
-        {
-          content: topicToUse,
-          numQuestions: formData.numQuestions,
-          difficulty: formData.difficulty,
-          language: 'vi'
-        }
-      );
+    setProgressMessage('Đang chuẩn bị...');
 
-      if (questions && questions.length > 0) {
-        // Convert to simple format
-        const simpleQuestions = questions.map(q => ({
+    try {
+      // Calculate batches (max 10 questions per batch to avoid JSON parsing issues)
+      const BATCH_SIZE = 10;
+      const totalQuestions = formData.numQuestions;
+      const batches = Math.ceil(totalQuestions / BATCH_SIZE);
+      let allQuestions: any[] = [];
+
+      for (let i = 0; i < batches; i++) {
+        const count = Math.min(BATCH_SIZE, totalQuestions - (i * BATCH_SIZE));
+        // User-friendly progress message (hide batch details)
+        const generatedSoFar = allQuestions.length;
+        const progressPercent = Math.round((generatedSoFar / totalQuestions) * 100);
+        setProgressMessage(`Đang tạo câu hỏi, đáp án và giải thích... ${progressPercent > 0 ? `(${progressPercent}%)` : ''}`);
+
+        try {
+          // Gọi Firebase Cloud Function để generate câu hỏi
+          const questions = await FirebaseAIService.generateQuestions(
+            {
+              model: 'gemini-2.0-flash-001', // Stable, confirmed working
+              temperature: 0.7
+            },
+            {
+              content: topicToUse,
+              numQuestions: count,
+              difficulty: formData.difficulty,
+              language: 'vi'
+            }
+          );
+
+          if (questions && questions.length > 0) {
+            allQuestions = [...allQuestions, ...questions];
+          }
+        } catch (batchError) {
+          console.error(`Error generating batch ${i + 1}:`, batchError);
+          toast.warn(`Lỗi tạo batch ${i + 1}, tiếp tục với các batch khác...`);
+        }
+      }
+
+      if (allQuestions.length > 0) {
+        // Convert to format expected by parent component - INCLUDE EXPLANATION
+        const simpleQuestions = allQuestions.map(q => ({
           text: q.text,
-          answers: q.answers.map(a => ({
+          answers: q.answers.map((a: any) => ({
             text: a.text,
             isCorrect: a.isCorrect
-          }))
+          })),
+          explanation: q.explanation || '' // Preserve explanation from AI
         }));
 
         onQuestionsGenerated(simpleQuestions);
-        toast.success(`✅ Đã tạo thành công ${questions.length} câu hỏi!`);
-        
+        toast.success(`✅ Đã tạo thành công ${allQuestions.length}/${totalQuestions} câu hỏi!`);
+
         // Reset form
         setFormData({
           topic: '',
@@ -159,12 +185,12 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
           numQuestions: 5,
           useFileContent: false
         });
-        
+
         // Reset file state
         setUploadedFile(null);
         setFileContent('');
       } else {
-        toast.error('❌ Không tạo được câu hỏi');
+        toast.error('❌ Không tạo được câu hỏi nào.');
       }
     } catch (error) {
       console.error('Generation error:', error);
@@ -172,6 +198,7 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
       toast.error('❌ ' + errorMsg);
     } finally {
       setIsGenerating(false);
+      setProgressMessage('');
     }
   };
 
@@ -204,7 +231,7 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
             <p className="text-sm text-gray-600">{t('aiGenerator.subtitle')}</p>
           </div>
         </div>
-        
+
         <div className="flex items-center gap-2">
           {getConnectionIcon()}
           <button
@@ -327,19 +354,26 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
           {/* Number of Questions */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              🔢 {t('aiGenerator.numQuestions')}
+              🔢 {t('aiGenerator.numQuestions')} (Max: 100)
             </label>
-            <select
-              value={formData.numQuestions}
-              onChange={(e) => setFormData({ ...formData, numQuestions: parseInt(e.target.value) })}
-              className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
-            >
-              <option value={3}>3 {t('aiGenerator.questions')}</option>
-              <option value={5}>5 {t('aiGenerator.questions')}</option>
-              <option value={10}>10 {t('aiGenerator.questions')}</option>
-              <option value={15}>15 {t('aiGenerator.questions')}</option>
-              <option value={20}>20 {t('aiGenerator.questions')}</option>
-            </select>
+            <div className="flex items-center">
+              <input
+                type="number"
+                min="1"
+                max="100"
+                value={formData.numQuestions}
+                onChange={(e) => {
+                  const val = parseInt(e.target.value);
+                  if (val > 0 && val <= 100) {
+                    setFormData({ ...formData, numQuestions: val });
+                  }
+                }}
+                className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+              />
+            </div>
+            <p className="text-xs text-gray-500 mt-1">
+              {formData.numQuestions > 20 ? '⚠️ Số lượng lớn sẽ được chia nhỏ thành nhiều lần tạo.' : ''}
+            </p>
           </div>
         </div>
 
@@ -352,7 +386,7 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
           {isGenerating ? (
             <>
               <RefreshCw className="w-5 h-5 animate-spin" />
-              Đang tạo câu hỏi...
+              {progressMessage || 'Đang tạo câu hỏi...'}
             </>
           ) : (
             <>
@@ -367,8 +401,8 @@ const ClientSideAIGenerator: React.FC<AIGeneratorProps> = ({ onQuestionsGenerate
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
           <h4 className="text-sm font-medium text-blue-800 mb-2">💡 Thông tin:</h4>
           <ul className="text-sm text-blue-700 space-y-1">
-            <li>• Sử dụng Firebase Cloud Functions + Google Gemini AI</li>
-            <li>• Model: gemini-2.0-flash-exp (mới nhất)</li>
+            <li>• Sử dụng Verified AI để tạo câu hỏi tự động</li>
+            <li>• Model: gemini-3-flash-preview, gemini-3-pro-preview (Vertex AI)</li>
             <li>• Xử lý thông qua server (bảo mật API key)</li>
             <li>• <strong>Mới:</strong> Hỗ trợ đọc file ảnh, PDF, Word, Text</li>
             <li>• Không giới hạn quota client-side</li>

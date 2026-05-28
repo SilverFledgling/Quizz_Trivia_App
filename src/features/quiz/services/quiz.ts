@@ -15,11 +15,11 @@ const convertTimestamps = (data: any): any => {
   }
 
   const converted = { ...data };
-  
+
   // Convert all fields recursively
   Object.keys(converted).forEach(key => {
     const value = converted[key];
-    
+
     if (value && typeof value === 'object') {
       // Check if it's a Firestore Timestamp
       if (value.toDate && typeof value.toDate === 'function') {
@@ -37,7 +37,7 @@ const convertTimestamps = (data: any): any => {
       }
     }
   });
-  
+
   return converted;
 };
 
@@ -46,9 +46,11 @@ export const getQuizzes = async (
   pageSize?: number
 ) => {
   try {
+    // Only fetch approved quizzes to comply with Firestore security rules
     let q = query(
       collection(db, QUIZZES_COLLECTION),
-      limit(pageSize || 10)
+      where('status', '==', 'approved'),
+      limit(pageSize || 50)
     );
 
     if (filters) {
@@ -88,14 +90,14 @@ export const getQuizById = async (id: string): Promise<Quiz> => {
   try {
     const docRef = doc(db, QUIZZES_COLLECTION, id);
     const docSnap = await getDoc(docRef);
-    
+
     if (!docSnap.exists()) {
       throw new Error('Quiz not found');
     }
-    
+
     const data = docSnap.data();
     const convertedData = convertTimestamps(data);
-    
+
     return {
       id: docSnap.id,
       ...convertedData

@@ -1,7 +1,7 @@
 import { GoogleGenerativeAI } from "@google/generative-ai";
 
 // API Key - sử dụng environment variable nếu có, fallback về hardcoded
-const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || "AIzaSyB7vFdW8BKswDq0TEjKvoLemzWCSk6b5Xg";
+const API_KEY = import.meta.env.VITE_GEMINI_API_KEY || "AIzaSyAKQ7Cj8sbini7MF3jHmriT1VYqTm3Ynh8";
 
 class GeminiAIService {
   private genAI: GoogleGenerativeAI;
@@ -102,10 +102,10 @@ Lưu ý:
 `;
 
       const models = [
+        'gemini-2.0-flash-001',
+        'gemini-2.0-flash-exp',
         'gemini-1.5-flash',
-        'gemini-1.5-flash-8b',
-        'gemini-1.5-pro',
-        'gemini-pro'
+        'gemini-1.5-pro'
       ];
 
       let lastError: any = null;
@@ -162,7 +162,7 @@ Lưu ý:
 
     } catch (error) {
       console.error('Gemini AI Error:', error);
-      
+
       if (error instanceof SyntaxError) {
         return {
           success: false,
@@ -170,7 +170,7 @@ Lưu ý:
           questions: []
         };
       }
-      
+
       const msg = (error instanceof Error ? error.message : 'Có lỗi xảy ra khi tạo câu hỏi');
       const friendly = /503|overloaded|429|rate|unavailable/i.test(msg)
         ? 'Máy chủ AI đang quá tải hoặc tạm thời không phản hồi. Vui lòng thử lại sau một lúc.'
@@ -185,11 +185,11 @@ Lưu ý:
 
   async testConnection() {
     try {
-      const model = this.genAI.getGenerativeModel({ model: "gemini-1.5-flash" });
+      const model = this.genAI.getGenerativeModel({ model: "gemini-2.0-flash-001" });
       const result = await model.generateContent("Chào bạn! Hãy trả lời ngắn gọn bằng tiếng Việt: AI đang hoạt động tốt không?");
       const response = await result.response;
       const text = response.text();
-      
+
       return {
         success: true,
         message: "Kết nối AI thành công!",
